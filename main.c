@@ -5,22 +5,22 @@
 
 #define NUM_TRIALS 500
 
-int main(int argc, char **argv)
+int main(void)
 {
-    const char *filename = argc > 1 ? argv[1] : "dataset_id_ascending (1).csv";
+    const char *filename = "dataset_id_ascending (1).csv";
     if (!load_and_prepare_data(filename))
     {
         return 1;
     }
 
-    printf("Students: %d\n\n", student_count);
+
 
     // 검색 키 집합 생성 (점수 표본 47개 + 추가 실패 키 14개)
     int test_keys[64];
     int num_keys = 0;
 
-    // 성공 테스트 키 (범위 내 존재하는 다양한 총점 샘플링)
-    for (int i = 10; i <= 290; i += 6)
+    // 10점부터 286점까지 6점 간격으로 선택
+    for (int i = 10; i <= 286; i += 6)
     {
         test_keys[num_keys++] = i;
     }
@@ -83,6 +83,7 @@ int main(int argc, char **argv)
     printf("%-18s %-18s %-15s\n", "Index Size (m)", "Avg.Comparisons", "Avg.Time (ms)");
     printf("-------------------------------------------------------------------\n");
 
+    double build_ms[sizeof(m_values)/sizeof(m_values[0])];
     int best_m = m_values[0];
     double min_comp = 1e9;
 
@@ -92,19 +93,17 @@ int main(int argc, char **argv)
         int table_size = 0;
 
         // 색인표 생성 (비용 측정 시 검색시간에서 제외)
-        if (m > student_count)
-            continue;
+        if (m > student_count) continue;
+        IndexEntry *samples[NUM_TRIALS];
         start_t = clock();
-        for (int r = 0; r < NUM_TRIALS; ++r)
-        {
-            IndexEntry *temp = build_index_table(m, &table_size);
-            if (!temp)
-                return 1;
-            free(temp);
+        for (int r = 0; r < NUM_TRIALS; ++r) {
+            samples[r] = build_index_table(m, &table_size);
+            if (!samples[r]) return 1;
         }
+        build_ms[i] = (clock()-start_t)*1000.0/CLOCKS_PER_SEC/NUM_TRIALS;
+        for (int r = 0; r < NUM_TRIALS; ++r) free(samples[r]);
         IndexEntry *table = build_index_table(m, &table_size);
-        if (!table)
-            return 1;
+        if (!table) return 1;
 
         long long total_idx_comp = 0;
         start_t = clock();
@@ -134,5 +133,10 @@ int main(int argc, char **argv)
     }
 
     printf("\nBest Index Size : %d\n", best_m);
+
+    puts("Index creation, average ms:");
+    for (int i = 0; i < num_m; ++i)
+        if (m_values[i] <= student_count)
+            printf("m = %4d   %.6f\n", m_values[i], build_ms[i]);
     return 0;
 }
