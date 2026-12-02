@@ -56,17 +56,17 @@ static int compare(int score, int key, int *count)
     return (score > key) - (score < key);
 }
 
-static int count_matches(int pos, int key, int *count)
+static Matches count_matches(int pos, int key, int *count)
 {
     int left = pos, right = pos;
     while (left > 0 && compare(students[left-1].total, key, count) == 0)
         --left;
     while (right+1 < student_count && compare(students[right+1].total, key, count) == 0)
         ++right;
-    return right-left+1;
+    return (Matches){left, right-left+1};
 }
 
-int binary_search_all(int key, int *count)
+Matches binary_search_all(int key, int *count)
 {
     int low = 0, high = student_count-1;
     *count = 0;
@@ -77,10 +77,10 @@ int binary_search_all(int key, int *count)
         if (order < 0) low = mid+1;
         else high = mid-1;
     }
-    return 0;
+    return (Matches){-1, 0};
 }
 
-int interpolation_search_all(int key, int *count)
+Matches interpolation_search_all(int key, int *count)
 {
     int low = 0, high = student_count-1;
     *count = 0;
@@ -96,7 +96,7 @@ int interpolation_search_all(int key, int *count)
         if (order < 0) low = pos+1;
         else high = pos-1;
     }
-    return 0;
+    return (Matches){-1, 0};
 }
 
 IndexEntry *build_index_table(int m, int *table_size)
@@ -114,18 +114,22 @@ IndexEntry *build_index_table(int m, int *table_size)
     return table;
 }
 
-int indexed_search_all(IndexEntry *table, int m, int key, int *count)
+Matches indexed_search_all(IndexEntry *table, int m, int key, int *count)
 {
     *count = 0;
-    int block = 0, matches = 0;
+    int block = 0;
+    Matches matches = {-1, 0};
     while (block < m && compare(table[block].max_total, key, count) < 0)
         ++block;
-    if (block == m) return 0;
+    if (block == m) return matches;
     /* 중복 총점이 다음 구간까지 이어질 수 있다. */
     for (int i = table[block].start_idx; i < student_count; ++i) {
         int order = compare(students[i].total, key, count);
         if (order > 0) break;
-        if (order == 0) ++matches;
+        if (order == 0) {
+            if (matches.count == 0) matches.first = i;
+            ++matches.count;
+        }
     }
     return matches;
 }
