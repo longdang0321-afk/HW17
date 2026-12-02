@@ -5,9 +5,9 @@
 
 #define NUM_TRIALS 500
 
-int main()
+int main(int argc, char **argv)
 {
-    const char *filename = "dataset_id_ascending (1).csv";
+    const char *filename = argc > 1 ? argv[1] : "dataset_id_ascending (1).csv";
     if (!load_and_prepare_data(filename))
     {
         return 1;
@@ -15,15 +15,14 @@ int main()
 
     printf("Students: %d\n\n", student_count);
 
-    // 검색 키 집합 생성 (성공 50개 + 실패 14개)
+    // 검색 키 집합 생성 (점수 표본 47개 + 추가 실패 키 14개)
     int test_keys[64];
     int num_keys = 0;
 
     // 성공 테스트 키 (범위 내 존재하는 다양한 총점 샘플링)
     for (int i = 10; i <= 290; i += 6)
     {
-        if (num_keys < 50)
-            test_keys[num_keys++] = i;
+        test_keys[num_keys++] = i;
     }
     // 실패 테스트 키 (범위 미만, 범위 초과, 음수 등)
     int fail_keys[] = {-10, 0, 1, 2, 3, 4, 296, 297, 300, 310, 350, 400, 500, 600};
@@ -71,8 +70,8 @@ int main()
     printf("[Experiment 1]\n");
     printf("%-22s %-18s %-15s\n", "Method", "Avg.Comparisons", "Avg.Time (ms)");
     printf("-------------------------------------------------------------------\n");
-    printf("%-22s %-18.2f %-15.4f\n", "Binary Search", avg_bs_comp, avg_bs_time);
-    printf("%-22s %-18.2f %-15.4f\n\n", "Interpolation Search", avg_is_comp, avg_is_time);
+    printf("%-22s %-18.2f %-15.6f\n", "Binary Search", avg_bs_comp, avg_bs_time);
+    printf("%-22s %-18.2f %-15.6f\n\n", "Interpolation Search", avg_is_comp, avg_is_time);
 
     // -------------------------------------------------------------
     // Experiment 2: Indexed Search (m 변화에 따른 테스트)
@@ -93,7 +92,19 @@ int main()
         int table_size = 0;
 
         // 색인표 생성 (비용 측정 시 검색시간에서 제외)
+        if (m > student_count)
+            continue;
+        start_t = clock();
+        for (int r = 0; r < NUM_TRIALS; ++r)
+        {
+            IndexEntry *temp = build_index_table(m, &table_size);
+            if (!temp)
+                return 1;
+            free(temp);
+        }
         IndexEntry *table = build_index_table(m, &table_size);
+        if (!table)
+            return 1;
 
         long long total_idx_comp = 0;
         start_t = clock();
@@ -111,7 +122,7 @@ int main()
         double avg_idx_time = ((double)(end_t - start_t) / CLOCKS_PER_SEC / (NUM_TRIALS * num_keys)) * 1000.0;
         double avg_idx_comp = (double)total_idx_comp / (NUM_TRIALS * num_keys);
 
-        printf("%-18d %-18.2f %-15.4f\n", m, avg_idx_comp, avg_idx_time);
+        printf("%-18d %-18.2f %-15.6f\n", m, avg_idx_comp, avg_idx_time);
 
         if (avg_idx_comp < min_comp)
         {
@@ -123,6 +134,5 @@ int main()
     }
 
     printf("\nBest Index Size : %d\n", best_m);
-
     return 0;
 }
