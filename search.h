@@ -31,12 +31,13 @@ extern int student_count;
 // 1. CSV 데이터 읽기 및 총점 정렬
 int load_and_prepare_data(const char *filename);
 
-// 2, 3. 이진 탐색 / 보간 탐색 (중복 키 스캔 포함, 일치한 학생 수 반환)
-int binary_search_all(int target, int *comp_count);
-int interpolation_search_all(int target, int *comp_count);
+// 2, 3. 이진 탐색 / 보간 탐색 (중복 키 스캔 포함, 첫 위치와 학생 수 반환)
+typedef struct { int first, count; } Matches;
+Matches binary_search_all(int target, int *comp_count);
+Matches interpolation_search_all(int target, int *comp_count);
 
 // 4, 5. 색인표 생성 / 색인 탐색
 IndexEntry *build_index_table(int m, int *table_size);
-int indexed_search_all(IndexEntry *table, int table_size, int target, int *comp_count);
+Matches indexed_search_all(IndexEntry *table, int table_size, int target, int *comp_count);
 
 #endif
