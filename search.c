@@ -1,7 +1,5 @@
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
-#include <math.h>
 #include "search.h"
 
 Student students[MAX_STUDENTS];
@@ -26,41 +24,24 @@ int load_and_prepare_data(const char *filename)
     }
 
     char line[256];
-    // 헤더 라인 스킵
-    fgets(line, sizeof(line), fp);
-
-    while (fgets(line, sizeof(line), fp))
+    student_count = 0;
+    if (!fgets(line, sizeof line, fp)) { fclose(fp); return 0; }
+    while (fgets(line, sizeof line, fp))
     {
         Student s;
-        char *token = strtok(line, ",");
-        if (!token)
-            continue;
-        s.id = atoi(token);
-
-        token = strtok(NULL, ",");
-        if (token)
-            strncpy(s.name, token, MAX_NAME_LEN);
-
-        token = strtok(NULL, ",");
-        if (token)
-            strncpy(s.gender, token, 5);
-
-        token = strtok(NULL, ",");
-        if (token)
-            s.korean = atoi(token);
-
-        token = strtok(NULL, ",");
-        if (token)
-            s.english = atoi(token);
-
-        token = strtok(NULL, ",");
-        if (token)
-            s.math = atoi(token);
-
+        if (student_count >= MAX_STUDENTS ||
+            sscanf(line, "%d,%49[^,],%4[^,],%d,%d,%d", &s.id, s.name,
+                   s.gender, &s.korean, &s.english, &s.math) != 6 ||
+            s.korean < 0 || s.korean > 100 || s.english < 0 ||
+            s.english > 100 || s.math < 0 || s.math > 100)
+        {
+            fclose(fp);
+            return 0;
+        }
         s.total = s.korean + s.english + s.math;
         students[student_count++] = s;
     }
-
+    if (ferror(fp) || student_count == 0) { fclose(fp); return 0; }
     fclose(fp);
 
     // 총점 기준 오름차순 정렬
@@ -68,195 +49,83 @@ int load_and_prepare_data(const char *filename)
     return 1;
 }
 
-// 2. 이진 탐색 (Binary Search) - 중복 키 스캔 포함
-int binary_search_all(int target, int *comp_count)
+/* 두 점수의 대소 관계 확인을 1회로 센다. */
+static int compare(int score, int key, int *count)
 {
-    int low = 0, high = student_count - 1;
-    int found_idx = -1;
-    *comp_count = 0;
-
-    while (low <= high)
-    {
-        int mid = low + (high - low) / 2;
-        (*comp_count)++;
-        if (students[mid].total == target)
-        {
-            found_idx = mid;
-            break;
-        }
-        else if (students[mid].total < target)
-        {
-            (*comp_count)++;
-            low = mid + 1;
-        }
-        else
-        {
-            (*comp_count)++;
-            high = mid - 1;
-        }
-    }
-
-    int match_count = 0;
-    if (found_idx != -1)
-    {
-        // 좌측 동일 값 스캔
-        int l = found_idx;
-        while (l >= 0 && students[l].total == target)
-        {
-            (*comp_count)++;
-            match_count++;
-            l--;
-        }
-        if (l >= 0)
-            (*comp_count)++;
-
-        // 우측 동일 값 스캔
-        int r = found_idx + 1;
-        while (r < student_count && students[r].total == target)
-        {
-            (*comp_count)++;
-            match_count++;
-            r++;
-        }
-        if (r < student_count)
-            (*comp_count)++;
-    }
-
-    return match_count;
+    ++*count;
+    return (score > key) - (score < key);
 }
 
-// 3. 보간 탐색 (Interpolation Search) - 중복 키 스캔 포함
-int interpolation_search_all(int target, int *comp_count)
+static int count_matches(int pos, int key, int *count)
 {
-    int low = 0, high = student_count - 1;
-    int found_idx = -1;
-    *comp_count = 0;
-
-    while (low <= high && target >= students[low].total && target <= students[high].total)
-    {
-        *comp_count += 2; // 범위 체크 2회
-
-        if (students[high].total == students[low].total)
-        {
-            (*comp_count)++;
-            if (students[low].total == target)
-            {
-                found_idx = low;
-            }
-            break;
-        }
-
-        // 보간 탐색 위치 계산 공식
-        int pos = low + (int)(((double)(high - low) / (students[high].total - students[low].total)) * (target - students[low].total));
-
-        if (pos < low || pos > high)
-            break;
-
-        (*comp_count)++;
-        if (students[pos].total == target)
-        {
-            found_idx = pos;
-            break;
-        }
-        else if (students[pos].total < target)
-        {
-            (*comp_count)++;
-            low = pos + 1;
-        }
-        else
-        {
-            (*comp_count)++;
-            high = pos - 1;
-        }
-    }
-
-    int match_count = 0;
-    if (found_idx != -1)
-    {
-        int l = found_idx;
-        while (l >= 0 && students[l].total == target)
-        {
-            (*comp_count)++;
-            match_count++;
-            l--;
-        }
-        if (l >= 0)
-            (*comp_count)++;
-
-        int r = found_idx + 1;
-        while (r < student_count && students[r].total == target)
-        {
-            (*comp_count)++;
-            match_count++;
-            r++;
-        }
-        if (r < student_count)
-            (*comp_count)++;
-    }
-
-    return match_count;
+    int left = pos, right = pos;
+    while (left > 0 && compare(students[left-1].total, key, count) == 0)
+        --left;
+    while (right+1 < student_count && compare(students[right+1].total, key, count) == 0)
+        ++right;
+    return right-left+1;
 }
 
-// 4. 색인표 생성 함수 (비용 측정 별도 분리)
+int binary_search_all(int key, int *count)
+{
+    int low = 0, high = student_count-1;
+    *count = 0;
+    while (low <= high) {
+        int mid = low + (high-low)/2;
+        int order = compare(students[mid].total, key, count);
+        if (order == 0) return count_matches(mid, key, count);
+        if (order < 0) low = mid+1;
+        else high = mid-1;
+    }
+    return 0;
+}
+
+int interpolation_search_all(int key, int *count)
+{
+    int low = 0, high = student_count-1;
+    *count = 0;
+    while (low <= high) {
+        int a = students[low].total, b = students[high].total;
+        int order = compare(key, a, count);
+        if (order == 0) return count_matches(low, key, count);
+        if (order < 0 || compare(key, b, count) > 0) break;
+        /* a < key <= b 이므로 분모가 양수이다. */
+        int pos = low + (long long)(key-a)*(high-low)/(b-a);
+        order = compare(students[pos].total, key, count);
+        if (order == 0) return count_matches(pos, key, count);
+        if (order < 0) low = pos+1;
+        else high = pos-1;
+    }
+    return 0;
+}
+
 IndexEntry *build_index_table(int m, int *table_size)
 {
-    int block_size = (int)ceil((double)student_count / m);
-    IndexEntry *table = (IndexEntry *)malloc(sizeof(IndexEntry) * m);
-
-    int count = 0;
-    for (int i = 0; i < m; i++)
-    {
-        int start = i * block_size;
-        if (start >= student_count)
-            break;
-        int end = (i + 1) * block_size - 1;
-        if (end >= student_count)
-            end = student_count - 1;
-
-        table[count].start_idx = start;
-        table[count].end_idx = end;
-        table[count].max_total = students[end].total;
-        count++;
+    *table_size = 0;
+    if (m < 1 || m > student_count) return NULL;
+    IndexEntry *table = malloc(sizeof(*table) * m);
+    if (!table) return NULL;
+    for (int i = 0; i < m; ++i) {
+        table[i].start_idx = (long long)i * student_count / m;
+        table[i].end_idx = (long long)(i+1) * student_count / m - 1;
+        table[i].max_total = students[table[i].end_idx].total;
     }
-    *table_size = count;
+    *table_size = m;
     return table;
 }
 
-// 5. 색인 탐색 (Indexed Search)
-int indexed_search_all(IndexEntry *table, int table_size, int target, int *comp_count)
+int indexed_search_all(IndexEntry *table, int m, int key, int *count)
 {
-    *comp_count = 0;
-    int target_block_start = -1, target_block_end = -1;
-
-    // 1단계: 색인표 순차 탐색
-    for (int i = 0; i < table_size; i++)
-    {
-        (*comp_count)++;
-        if (target <= table[i].max_total)
-        {
-            target_block_start = table[i].start_idx;
-            target_block_end = table[i].end_idx;
-            break;
-        }
+    *count = 0;
+    int block = 0, matches = 0;
+    while (block < m && compare(table[block].max_total, key, count) < 0)
+        ++block;
+    if (block == m) return 0;
+    /* 중복 총점이 다음 구간까지 이어질 수 있다. */
+    for (int i = table[block].start_idx; i < student_count; ++i) {
+        int order = compare(students[i].total, key, count);
+        if (order > 0) break;
+        if (order == 0) ++matches;
     }
-
-    if (target_block_start == -1)
-        return 0; // 해당 구간 없음
-
-    // 2단계: 구간 내부 순차 탐색
-    int match_count = 0;
-    for (int i = target_block_start; i <= target_block_end; i++)
-    {
-        (*comp_count)++;
-        if (students[i].total == target)
-        {
-            match_count++;
-        }
-        else if (students[i].total > target)
-        {
-            break; // 정렬 데이터이므로 조기 종료
-        }
-    }
-
-    return match_count;
+    return matches;
 }
